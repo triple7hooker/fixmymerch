@@ -111,7 +111,7 @@ button.go:hover{background:var(--brand-dark)}
 .price{font-size:30px;font-weight:800}
 .err{background:#fdf0ec;border:1px solid #f0c4b4;color:#8a2b12;
 border-radius:10px;padding:14px 16px;margin-bottom:18px}
-footer{color:var(--muted);font-size:13px;padding:0 20px 30px;text-align:center}
+footer{color:var(--muted);font-size:17px;line-height:1.55;padding:0 20px 30px;text-align:center}
 .report h1{font-size:22px}.report h2{margin-top:22px;border-bottom:2px solid
 var(--line);padding-bottom:4px}.report h3{margin-top:16px;font-size:16px}
 .report li{margin:5px 0;line-height:1.5}.report p{margin:8px 0}
@@ -123,7 +123,7 @@ a.btn.sub:hover{background:var(--accent-dark)}
 .free{display:inline-block;background:var(--accent);color:#fff;font-weight:800;
 border-radius:8px;padding:3px 12px;font-size:14px;letter-spacing:.4px;
 vertical-align:middle;margin-left:8px}
-.small{font-size:13px}
+.small{font-size:16px}
 """
 
 PAGE_HEAD = """<!DOCTYPE html>
