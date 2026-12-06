@@ -158,6 +158,74 @@ rel="noopener">Subscribe — $14.99/month</a></p>
 """
 
 
+def teepublic_pending_page() -> bytes:
+    body = """
+<div class="card">
+<h1>Why is my TeePublic account still &ldquo;Pending&rdquo;?</h1>
+<p class="muted">Short answer: for most sellers, the review hasn't actually
+started yet — because one piece of the store profile is missing. Here's
+how it works, in plain language.</p>
+<h2>Pending means you can sell — but nobody can find you</h2>
+<p>While your account category says <b>Pending</b>, your designs sell only
+to people who arrive by a direct link. Your store does <b>not</b> appear
+in TeePublic's search. That's the whole ballgame: a store nobody can
+search is a store that depends on you hand-carrying every visitor.</p>
+<h2>What the review is deciding</h2>
+<p>When the review finishes, TeePublic puts your account in one of two
+categories:</p>
+<ul>
+<li><b>Artisan</b> — about $4 per shirt, and your designs show up in
+TeePublic search.</li>
+<li><b>Apprentice</b> — about $3 per shirt, and your designs do
+<b>not</b> show up in search.</li>
+</ul>
+<p>The decision rests on your designs and your store — not on how many
+sales you've made. Asking support to change the outcome doesn't work;
+the review is the review.</p>
+<h2>The part almost nobody tells you: the review starts with a
+COMPLETE profile</h2>
+<p>TeePublic's own guidance says the classification review is triggered
+once your profile is complete:</p>
+<ul>
+<li>a profile picture,</li>
+<li>a store banner,</li>
+<li>a bio,</li>
+<li>your social links, and</li>
+<li>at least 10 designs live.</li>
+</ul>
+<p>Miss one piece and the clock may never start. The piece sellers miss
+most is the <b>banner</b> — it's set from your storefront page (hover the
+cover area and choose Edit Cover), not from the account settings form,
+so plenty of sellers think they've finished when they haven't.</p>
+<h2>A true story — ours</h2>
+<p>FixMyMerch was built by a working TeePublic seller whose account sat
+at Pending for days. Everything looked done: photo, bio, links, dozens
+of designs live. The one missing piece was the banner. Once the banner
+went up, the profile was finally complete — and the review clock could
+start. TeePublic then answers within about <b>3 business days</b>.</p>
+<h2>What to do, step by step</h2>
+<ul>
+<li>Open your storefront and check every piece above — especially the
+banner.</li>
+<li>Give it about 3 business days from the day the profile became
+complete.</li>
+<li>Check your category in <b>Account Settings</b> — that's where the
+answer shows up.</li>
+<li>Still Pending after that? Send <b>one</b> support message asking
+them to confirm the review actually ran. That's a fair question, and
+it's the only one support can help with.</li>
+</ul>
+<h2>While you wait: fix what you can control</h2>
+<p>Pending is a good time to clean your catalog — too many tags, the
+same design uploaded twice, artwork that gets cropped on phone cases.
+That's exactly what our free catalog health check looks for, and it
+works from your own files: no store login, no password, ever.</p>
+<p><a class="btn" href="/">Run the free health check</a></p>
+</div>
+""" + SUBSCRIBE_CARD
+    return (PAGE_HEAD.format(title="Why is my TeePublic account still Pending?", css=CSS) + body + PAGE_FOOT).encode("utf-8")
+
+
 def landing_page(error: str = "") -> bytes:
     err = f'<div class="err"><b>That didn\'t go through:</b> {html.escape(error)}</div>' if error else ""
     body = f"""
@@ -193,6 +261,15 @@ flag the mismatches before your buyers see them.</li>
 <li><b>Missing and extra files.</b> Listing entries with no design file
 behind them, and design files that never made it into a listing.</li>
 </ul>
+</div>
+
+<div class="card">
+<h2>From a seller who's been there</h2>
+<p><b>TeePublic account stuck on &ldquo;Pending&rdquo;?</b> For most
+sellers the review never started — one piece of the store profile is
+missing, and it's usually the banner. We know, because it happened to
+us. <a href="/teepublic-account-pending">Read why it happens and what
+to do</a>.</p>
 </div>
 
 <div class="card">
@@ -412,6 +489,9 @@ class Handler(BaseHTTPRequestHandler):
         sweep_old_jobs()
         if self.path in ("/", "/index.html"):
             self._send(200, landing_page())
+            return
+        if self.path in ("/teepublic-account-pending", "/teepublic-account-pending/"):
+            self._send(200, teepublic_pending_page())
             return
         if self.path in ("/logo.png", "/favicon.ico") and LOGO_FILE.exists():
             self._send(200, LOGO_FILE.read_bytes(), "image/png",
