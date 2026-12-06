@@ -4,7 +4,10 @@
 A print-on-demand seller uploads their own design images (individual
 files or a .zip) plus an optional listing file (CSV or Markdown with
 title/tags), and gets a plain-language catalog health report back as a
-web page and a downloadable Markdown file.
+web page and a downloadable Markdown file. Stage 1 (the fixer) also
+hands back the fixes themselves: fixed artwork files (.zip) for the
+designs flagged for artwork shape, and a ready-to-paste listing file
+with the tags already trimmed to each platform's rules.
 
 Built on the Python standard library ONLY (http.server) — no Flask, no
 pip installs — so any small host can run it with one command. The
@@ -21,8 +24,8 @@ Safety rules baked in:
   * Uploaded files are never executed — images are only opened by
     Pillow inside the checker; listing files are only parsed as text.
   * Each job gets its own folder; uploaded images are DELETED as soon
-    as the check finishes. Only the report is kept, and the whole job
-    folder is swept after JOB_TTL_SECONDS.
+    as the check finishes. Only the report and any fixed files are
+    kept, and the whole job folder is swept after JOB_TTL_SECONDS.
   * The email address is stored only in the job's meta file so the
     results page can show who the report is for. The site does NOT
     send email and does NOT share the address anywhere.
@@ -260,6 +263,41 @@ operates FixMyMerch&trade; (fixmymerch.com).</p>
     return (PAGE_HEAD.format(title="Randy Payne — Author", css=CSS) + body + PAGE_FOOT).encode("utf-8")
 
 
+def demo_page() -> bytes:
+    body = """
+<div class="card">
+<h1>See it work — a real check on the founder's own catalog</h1>
+<p class="muted">FixMyMerch&trade; was built by a working
+print-on-demand seller, Randy Payne (The Standard 777). Before anyone
+else used it, it ran on his own catalog. These are real findings from
+that check — nothing dressed up.</p>
+<h2>What it caught</h2>
+<ul class="checks">
+<li><b>A design with 17 tags where only 15 count.</b> One of Randy's
+designs (#217) had 17 tags on it. Redbubble allows a maximum of 15 —
+so 2 of those tags never counted for anything. The check flagged it,
+and the fix is a ready-to-paste tag list cut down to the 15 that
+fit.</li>
+<li><b>A design with a free slot going to waste.</b> Another design
+(#83) was using 14 of the 15 tag slots Redbubble allows. Not a
+problem — just one free chance for buyers to find it, unused.</li>
+<li><b>The same design uploaded twice.</b> Two designs (#174 and #177)
+turned out to be the exact same artwork in the exact same colors — an
+exact-duplicate pair. Uploading the same design twice can get a
+listing removed, so the check calls the pair out by name.</li>
+</ul>
+<h2>What you get back</h2>
+<p>A plain-language report that names every problem and how to fix it —
+plus the fixes themselves: fixed artwork files (your flagged designs
+shrunk to fit and centered on portrait, landscape and square print
+canvases, ready to upload) and a ready-to-paste listing file with your
+tags already trimmed to each platform's rules.</p>
+<p><a class="btn" href="/">Run the free health check on your catalog</a></p>
+</div>
+""" + SUBSCRIBE_CARD
+    return (PAGE_HEAD.format(title="See it work — a real check", css=CSS) + body + PAGE_FOOT).encode("utf-8")
+
+
 def landing_page(error: str = "") -> bytes:
     err = f'<div class="err"><b>That didn\'t go through:</b> {html.escape(error)}</div>' if error else ""
     body = f"""
@@ -275,8 +313,9 @@ in plain language, exactly what's broken and how to fix it.</p>
 them), plus a listing file with titles &amp; tags if you have one.</div>
 <div class="step"><b>2. We check</b><br>Tag rules, duplicates, color
 variants, and how your artwork's shape fits real product print areas.</div>
-<div class="step"><b>3. You fix</b><br>A plain-language report: what's
-wrong, why it matters, and the exact fix list. Yours to download.</div>
+<div class="step"><b>3. You fix</b><br>A plain-language report, plus the
+fixes themselves: fixed artwork files and ready-to-paste tags. Yours to
+download.</div>
 </div>
 </div>
 
@@ -307,6 +346,14 @@ to do</a>.</p>
 </div>
 
 <div class="card">
+<h2>See it work</h2>
+<p>FixMyMerch was tested first on our founder's own catalog. It caught
+real problems — a design with 17 tags where Redbubble only allows 15,
+and the same design uploaded twice. <a href="/demo">See the worked
+example</a>.</p>
+</div>
+
+<div class="card">
 <h2>Run your catalog health check <span class="free">FREE</span></h2>
 <p><b>Free catalog health check for the first 10 sellers</b> — full
 report, no card, no catch. After that, checks are part of the
@@ -332,8 +379,9 @@ catalog can take a few minutes — please leave this page open.</p>
 <div class="card">
 <h2>Your files stay yours</h2>
 <p>Your uploaded files are <b>deleted as soon as your check finishes</b> —
-only your report is kept, and only for a short time so you can download
-it. FixMyMerch&trade; <b>never asks for your store password</b> and never
+only your report and any fixed files are kept, and only for a short
+time so you can download them. FixMyMerch&trade; <b>never asks for your
+store password</b> and never
 logs into your store. Everything runs from the files you choose to
 upload, the same files you send to your stores.</p>
 </div>
@@ -500,6 +548,207 @@ def run_check(job_dir: Path, email: str, shop: str, listing_path: Path | None) -
     return out
 
 
+# ------------------------------------------------- stage 1: the fixer
+# Stage 1 hands back the fixes, not just the report:
+#   * fixed artwork — for every design the checker flags for artwork
+#     shape/fit, new files with the artwork shrunk to fit and centered
+#     on transparent portrait / landscape / square print canvases.
+#   * ready-to-paste listings — titles and tags from the seller's
+#     listing file, already trimmed to each platform's rules.
+# The fixer reuses the checker module itself (the same file the check
+# ran with), so the fit test and the tag rules can never drift apart.
+# If the checker module cannot be imported here, the fixer quietly
+# turns off and checks work exactly as before.
+try:
+    import importlib.util as _importlib_util
+    _spec = _importlib_util.spec_from_file_location("fmm_checker", CHECKER)
+    _checker_mod = _importlib_util.module_from_spec(_spec)
+    _spec.loader.exec_module(_checker_mod)
+except Exception:
+    _checker_mod = None
+
+FIX_CANVASES = (("portrait", 4500, 5400),
+                ("landscape", 5400, 4500),
+                ("square", 4500, 4500))
+FIX_FIT = 0.92   # artwork is scaled to fit inside 92% of the canvas
+
+
+def fit_flagged_images(img_dir: Path) -> dict:
+    """{basename: [flag text, ...]} for the images the checker flags
+    for artwork shape/fit — the same test the report uses."""
+    if _checker_mod is None:
+        return {}
+    out = {}
+    for p in sorted(img_dir.iterdir()):
+        if p.suffix.lower() not in IMG_EXTS:
+            continue
+        try:
+            info = _checker_mod.analyze(str(p))
+        except Exception:
+            continue
+        flags = _checker_mod.fit_flags(info)
+        if flags:
+            out[p.name] = flags
+    return out
+
+
+def _fixed_variant_bytes(src: Path, canvas_w: int, canvas_h: int) -> bytes:
+    """The artwork from src, scaled to fit inside the canvas with a
+    margin and centered, on a transparent background — the digital
+    version of the manual 'shrink it down and center it' fix."""
+    from PIL import Image
+    with Image.open(src) as im:
+        rgba = im.convert("RGBA")
+    bbox = rgba.split()[3].getbbox()
+    art = rgba.crop(bbox) if bbox else rgba
+    scale = min(canvas_w * FIX_FIT / art.width, canvas_h * FIX_FIT / art.height)
+    new_w = max(1, round(art.width * scale))
+    new_h = max(1, round(art.height * scale))
+    resized = art.resize((new_w, new_h), Image.LANCZOS)
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    canvas.paste(resized, ((canvas_w - new_w) // 2, (canvas_h - new_h) // 2), resized)
+    buf = io.BytesIO()
+    canvas.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def build_fixed_artwork_zip(job_dir: Path, img_dir: Path, flagged: dict):
+    """Write fixed-artwork.zip for the fit-flagged designs. Returns
+    (path, file_count), or (None, 0) when nothing was flagged."""
+    if not flagged:
+        return None, 0
+    zip_path = job_dir / "fixed-artwork.zip"
+    readme = "\n".join([
+        "FixMyMerch — fixed artwork files",
+        "",
+        "Each file below is one of your designs, shrunk to fit and",
+        "centered on a transparent print canvas, so it will not be",
+        "cropped on the products your report flagged.",
+        "",
+        "  __fixed-portrait.png   4500x5400 - tall products",
+        "  __fixed-landscape.png  5400x4500 - wide products",
+        "  __fixed-square.png     4500x4500 - square products",
+        "",
+        "Your original files were not changed. Upload the fixed",
+        "version for the products named in your report; keep using",
+        "your original everywhere else.",
+        ""])
+    count = 0
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in sorted(flagged):
+            stem = os.path.splitext(name)[0]
+            for label, w, h in FIX_CANVASES:
+                zf.writestr(f"{stem}__fixed-{label}.png",
+                            _fixed_variant_bytes(img_dir / name, w, h))
+                count += 1
+        zf.writestr("README.txt", readme)
+    return zip_path, count
+
+
+def _teepublic_entries(tags):
+    """Group tags into paste-ready entries of at most 100 characters
+    each (TeePublic's per-entry limit). A single tag longer than the
+    limit cannot be split without changing the tag itself, so it gets
+    its own entry and is reported back for the seller to shorten."""
+    limit = _checker_mod.TP_TAG_MAXLEN
+    entries, cur = [], []
+    for t in tags:
+        if len(", ".join(cur + [t])) <= limit:
+            cur.append(t)
+        else:
+            if cur:
+                entries.append(", ".join(cur))
+            cur = [t]
+    if cur:
+        entries.append(", ".join(cur))
+    over = [t for t in tags if len(t) > limit]
+    return entries, over
+
+
+def _etsy_set(tags):
+    """Etsy rules: max 13 tags, each max 20 characters. Tags that break
+    a rule are NOT cut down quietly — they are left out of the Etsy set
+    and returned with the reason, so the seller can shorten them by
+    hand if they want them on Etsy."""
+    kept, dropped = [], []
+    for t in tags:
+        if len(t) > _checker_mod.ETSY_TAG_MAXLEN:
+            dropped.append((t, f"{len(t)} characters — over Etsy's "
+                               f"{_checker_mod.ETSY_TAG_MAXLEN}-character limit"))
+        elif len(kept) < _checker_mod.ETSY_TAG_CAP:
+            kept.append(t)
+        else:
+            dropped.append((t, f"past Etsy's {_checker_mod.ETSY_TAG_CAP}-tag limit"))
+    return kept, dropped
+
+
+def build_fixed_listings(job_dir: Path, listing_path):
+    """Write fixed-listings.md: every listing entry with its title and
+    its tags already trimmed to each platform's rules. Returns the
+    path, or None when there is nothing to write."""
+    if _checker_mod is None or listing_path is None:
+        return None
+    rows = _checker_mod.load_listings([str(listing_path)])
+    if not rows:
+        return None
+    rb_cap = _checker_mod.RB_TAG_CAP
+    etsy_cap = _checker_mod.ETSY_TAG_CAP
+    tp_limit = _checker_mod.TP_TAG_MAXLEN
+    L = ["# FixMyMerch — ready-to-paste listings",
+         "",
+         "Made from your listing file. For every design: the title, then",
+         "the tags already trimmed to each platform's rules —",
+         f"Redbubble: max {rb_cap} tags. TeePublic: max {tp_limit} characters",
+         f"per entry. Etsy: max {etsy_cap} tags, each max "
+         f"{_checker_mod.ETSY_TAG_MAXLEN} characters.",
+         "",
+         "Nothing was changed quietly: every tag that had to be left out",
+         "is listed under its design, with the reason.",
+         ""]
+    for row in rows:
+        tags = row["tags"]
+        L.append(f"## {row['name']}" + (f" — {row['title']}" if row["title"] else ""))
+        L.append("")
+        if row["title"]:
+            L.append(f"**Title:** {row['title']}")
+            L.append("")
+        if not tags:
+            L.append("No tags were listed for this design — nothing to trim.")
+            L.append("")
+            continue
+        rb_kept, rb_dropped = tags[:rb_cap], tags[rb_cap:]
+        L.append(f"**Redbubble tags ({len(rb_kept)} of {rb_cap} max) — copy and paste:**")
+        L.append(", ".join(rb_kept))
+        L.append("")
+        tp_entries, tp_over = _teepublic_entries(tags)
+        L.append("**TeePublic tags — paste each line into its own tag entry:**")
+        L.extend(tp_entries)
+        L.append("")
+        etsy_kept, etsy_dropped = _etsy_set(tags)
+        L.append(f"**Etsy tags ({len(etsy_kept)} of {etsy_cap} max) — copy and paste:**")
+        L.append(", ".join(etsy_kept) if etsy_kept
+                 else "(none of the tags fit Etsy's rules — see below)")
+        L.append("")
+        notes = []
+        for t in rb_dropped:
+            notes.append(f'- "{t}" — left out of the Redbubble set: past the '
+                         f"{rb_cap}-tag limit.")
+        for t in tp_over:
+            notes.append(f'- "{t}" — {len(t)} characters: too long for one '
+                         f"TeePublic entry ({tp_limit} max). It is in the list "
+                         "above on its own line; shorten it by hand if you "
+                         "sell there.")
+        for t, why in etsy_dropped:
+            notes.append(f'- "{t}" — left out of the Etsy set: {why}.')
+        if notes:
+            L.append("**Left out — and why:**")
+            L.extend(notes)
+            L.append("")
+    out = job_dir / "fixed-listings.md"
+    out.write_text("\n".join(L), encoding="utf-8")
+    return out
+
+
 # -------------------------------------------------------------- handler
 class Handler(BaseHTTPRequestHandler):
     server_version = "FixMyMerch/1.0"
@@ -530,6 +779,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/author", "/author/"):
             self._send(200, author_page())
             return
+        if self.path in ("/demo", "/demo/"):
+            self._send(200, demo_page())
+            return
         if self.path in ("/logo.png", "/favicon.ico") and LOGO_FILE.exists():
             self._send(200, LOGO_FILE.read_bytes(), "image/png",
                        {"Cache-Control": "public, max-age=86400"})
@@ -540,6 +792,20 @@ class Handler(BaseHTTPRequestHandler):
             if path.exists():
                 self._send(200, path.read_bytes(), "text/markdown; charset=utf-8",
                            {"Content-Disposition": 'attachment; filename="fixmymerch-health-check.md"'})
+                return
+        m = re.fullmatch(r"/fixed/([0-9a-f]{32})\.zip", self.path)
+        if m:
+            path = JOBS_DIR / m.group(1) / "fixed-artwork.zip"
+            if path.exists():
+                self._send(200, path.read_bytes(), "application/zip",
+                           {"Content-Disposition": 'attachment; filename="fixmymerch-fixed-artwork.zip"'})
+                return
+        m = re.fullmatch(r"/fixed-listings/([0-9a-f]{32})\.md", self.path)
+        if m:
+            path = JOBS_DIR / m.group(1) / "fixed-listings.md"
+            if path.exists():
+                self._send(200, path.read_bytes(), "text/markdown; charset=utf-8",
+                           {"Content-Disposition": 'attachment; filename="fixmymerch-fixed-listings.md"'})
                 return
         self._send(404, (PAGE_HEAD.format(title="Not found", css=CSS)
                          + '<div class="card"><h1>Not found</h1><p>That page is not here. '
@@ -574,6 +840,8 @@ class Handler(BaseHTTPRequestHandler):
         job_id = uuid.uuid4().hex
         job_dir = JOBS_DIR / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
+        listing_path = None
+        fix_info = {"ran": False, "zip_files": 0, "zip_designs": 0, "listings": False}
         try:
             count, problems = save_designs(job_dir, files)
             if count == 0:
@@ -587,7 +855,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._error_page(f"that is {count} designs — the limit per check is {MAX_IMAGES}. "
                                  "Please split the catalog into smaller batches.")
                 return
-            listing_path = None
             for field, filename, data in files:
                 if field != "listing" or not filename:
                     continue
@@ -598,6 +865,22 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     problems.append(f"{name}: listing file must be a .csv or .md file.")
             report_path = run_check(job_dir, email, shop, listing_path)
+            # Stage 1: make the fixes too, while the images are still
+            # here (they are deleted in the finally block). A fixer
+            # hiccup must never cost the seller their report, so a
+            # failure lands as a plain upload note instead.
+            try:
+                flagged = fit_flagged_images(job_dir / "images")
+                _zp, nfiles = build_fixed_artwork_zip(
+                    job_dir, job_dir / "images", flagged)
+                if _zp is not None:
+                    fix_info.update(zip_files=nfiles, zip_designs=len(flagged))
+                if build_fixed_listings(job_dir, listing_path) is not None:
+                    fix_info["listings"] = True
+                fix_info["ran"] = True
+            except Exception:
+                problems.append("Your report is complete, but the fixed "
+                                "files could not be made this time.")
         except subprocess.TimeoutExpired:
             shutil.rmtree(job_dir, ignore_errors=True)
             self._error_page("the check took too long and was stopped. "
@@ -619,13 +902,53 @@ class Handler(BaseHTTPRequestHandler):
         if problems:
             items = "".join(f"<li>{html.escape(p)}</li>" for p in problems)
             notes = f'<div class="card"><h2>Upload notes</h2><ul>{items}</ul></div>'
+        fixes_html = ""
+        if fix_info["ran"]:
+            parts = []
+            if fix_info["zip_files"]:
+                parts.append(f"""
+<h2>Your fixed artwork</h2>
+<p>Your report flagged {fix_info['zip_designs']} design(s) for artwork
+shape. This zip holds 3 fixed files for each one — <b>portrait</b>
+(4500×5400), <b>landscape</b> (5400×4500) and <b>square</b>
+(4500×4500) — with the artwork shrunk to fit and centered on a
+transparent background, so nothing gets cropped on the products your
+report names. Your original files are not changed: upload the fixed
+version for those products, and keep using your original everywhere
+else.</p>
+<p><a class="btn" href="/fixed/{job_id}.zip">Download fixed artwork (.zip)</a></p>""")
+            else:
+                parts.append("""
+<h2>Your fixed artwork</h2>
+<p>No artwork needed fixing — none of your designs were flagged for
+artwork shape, so no fixed-artwork file was made.</p>""")
+            if fix_info["listings"]:
+                parts.append(f"""
+<h2>Your ready-to-paste listings</h2>
+<p>Your titles and tags, already trimmed to each platform's rules —
+Redbubble, TeePublic and Etsy. Every tag that had to be left out is
+listed in the file, with the reason. Nothing was changed quietly.</p>
+<p><a class="btn" href="/fixed-listings/{job_id}.md">Download ready-to-paste listings (.md)</a></p>""")
+            elif listing_path is not None:
+                parts.append("""
+<p class="muted">Your listing file had no readable entries in it, so
+no ready-to-paste listing file was made.</p>""")
+            else:
+                parts.append("""
+<p class="muted">You did not upload a listing file, so there is no
+listing fix. Next time, add one (a .csv or .md with your titles and
+tags) and we will trim your tags for each platform too.</p>""")
+            fixes_html = ('<div class="card"><h1>Your fixes</h1>'
+                          + "".join(parts) + "</div>")
         body_html = f"""
 <div class="card"><h1>Your catalog health report is ready</h1>
 <p>Report for <b>{html.escape(email)}</b>{(' — ' + html.escape(shop)) if shop else ''}.
 Checked {count} design file(s). Your uploaded images have been deleted from
-the server; only this report is kept, and only for a short time.</p>
+the server; your report and any fixed files are kept, and only for a
+short time, so you can download them.</p>
 <p><a class="btn" href="/report/{job_id}.md">Download the report (.md)</a>
 &nbsp; <a href="/">Run another check</a></p></div>
+{fixes_html}
 {notes}
 <div class="card report">{report_html}</div>
 """ + SUBSCRIBE_CARD
