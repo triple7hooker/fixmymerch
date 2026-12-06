@@ -148,6 +148,9 @@ SUBSCRIBE_CARD = f"""
 <p>Ongoing monitoring for your whole catalog: new uploads checked before
 they go live, duplicates and tag problems caught early, and a fresh health
 report whenever you add designs.</p>
+<p><b>One subscription covers YOU &mdash; not your stores.</b> Redbubble,
+TeePublic, Etsy, Printify &mdash; every store you own is covered under the
+same $14.99/month. No per-store fees, ever.</p>
 <p><a class="btn sub" href="{STRIPE_LINK}" target="_blank"
 rel="noopener">Subscribe — $14.99/month</a></p>
 <p class="muted small">Secure checkout by Stripe. Cancel anytime.</p>
