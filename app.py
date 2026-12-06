@@ -137,6 +137,7 @@ alt="FixMyMerch">
 
 PAGE_FOOT = """</div></main>
 <footer><div class="wrap">FixMyMerch&trade; &middot; fixmymerch.com &middot;
+<a href="/author">About the founder</a> &middot;
 We work from your own files — no store login, no password, ever.
 Your uploaded images are deleted as soon as your check finishes.</div></footer>
 </body></html>"""
@@ -224,6 +225,39 @@ works from your own files: no store login, no password, ever.</p>
 </div>
 """ + SUBSCRIBE_CARD
     return (PAGE_HEAD.format(title="Why is my TeePublic account still Pending?", css=CSS) + body + PAGE_FOOT).encode("utf-8")
+
+
+def author_page() -> bytes:
+    body = """
+<div class="card">
+<h1>Randy Payne — Author</h1>
+<p class="muted">Official author page of Randy Payne, founder of
+FixMyMerch&trade;.</p>
+<p>Randy Payne is a husband, father, and football coach from Fort
+Collins, Colorado. His story — from federal prison to Friday night
+lights — is a testimony of God's power to restore broken things. He is
+head coach of the Fort Collins Outlaws and the author of
+<b><i>Know Your Job, Do Your Job</i></b>: faith, family, football, and
+purpose — every day, every rep, every time.</p>
+<h2>The book</h2>
+<p><b><i>Know Your Job, Do Your Job</i></b> — published July 28, 2026
+via Kindle Direct Publishing (KDP). Available on Amazon in paperback
+($12.88), eBook ($9.99), and hardcover ($24.99).</p>
+<p><a class="btn" href="https://a.co/d/0efoJU7u" target="_blank"
+rel="noopener">Buy the book on Amazon</a></p>
+<p>More about the author:
+<a href="https://www.amazon.com/stores/Randy-Payne/author/B0HCN6RZX2"
+target="_blank" rel="noopener">Amazon author page</a> &middot;
+<a href="https://www.goodreads.com/author/show/71444634.Randy_Payne"
+target="_blank" rel="noopener">Goodreads author page</a></p>
+<h2>Contact the author</h2>
+<p>Official author email:
+<a href="mailto:triple7hooker@gmail.com">triple7hooker@gmail.com</a></p>
+<p class="muted small">This is Randy Payne's own website — he owns and
+operates FixMyMerch&trade; (fixmymerch.com).</p>
+</div>
+"""
+    return (PAGE_HEAD.format(title="Randy Payne — Author", css=CSS) + body + PAGE_FOOT).encode("utf-8")
 
 
 def landing_page(error: str = "") -> bytes:
@@ -492,6 +526,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in ("/teepublic-account-pending", "/teepublic-account-pending/"):
             self._send(200, teepublic_pending_page())
+            return
+        if self.path in ("/author", "/author/"):
+            self._send(200, author_page())
             return
         if self.path in ("/logo.png", "/favicon.ico") and LOGO_FILE.exists():
             self._send(200, LOGO_FILE.read_bytes(), "image/png",
