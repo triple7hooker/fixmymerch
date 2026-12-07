@@ -68,6 +68,7 @@ _LOCAL_CHECKER = BASE_DIR / "catalog_health_check_seller.py"
 CHECKER = _LOCAL_CHECKER if _LOCAL_CHECKER.exists() else (
     BASE_DIR.parent / "catalog_health_check_seller.py")
 LOGO_FILE = BASE_DIR / "assets" / "logo.png"
+VIDEO_FILE = BASE_DIR / "assets" / "demo-video.mp4"
 JOBS_DIR = BASE_DIR / "jobs"
 
 STRIPE_LINK = "https://buy.stripe.com/7sY4gz7M2cRIeBcgVM0gw00"
@@ -282,6 +283,12 @@ def demo_page() -> bytes:
 print-on-demand seller, Randy Payne (The Standard 777). Before anyone
 else used it, it ran on his own catalog. These are real findings from
 that check — nothing dressed up.</p>
+<h2>Watch it work (45 seconds)</h2>
+<video controls preload="metadata" playsinline
+style="width:100%;max-width:360px;display:block;margin:0 auto 1em">
+<source src="/demo-video.mp4" type="video/mp4">
+Your browser cannot play this video.
+</video>
 <h2>What it caught</h2>
 <ul class="checks">
 <li><b>A design with 17 tags where only 15 count.</b> One of Randy's
@@ -904,6 +911,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path in ("/logo.png", "/favicon.ico") and LOGO_FILE.exists():
             self._send(200, LOGO_FILE.read_bytes(), "image/png",
+                       {"Cache-Control": "public, max-age=86400"})
+            return
+        if self.path == "/demo-video.mp4" and VIDEO_FILE.exists():
+            self._send(200, VIDEO_FILE.read_bytes(), "video/mp4",
                        {"Cache-Control": "public, max-age=86400"})
             return
         m = re.fullmatch(r"/report/([0-9a-f]{32})\.md", self.path)
