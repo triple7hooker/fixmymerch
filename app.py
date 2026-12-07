@@ -26,9 +26,14 @@ Safety rules baked in:
   * Each job gets its own folder; uploaded images are DELETED as soon
     as the check finishes. Only the report and any fixed files are
     kept, and the whole job folder is swept after JOB_TTL_SECONDS.
-  * The email address is stored only in the job's meta file so the
-    results page can show who the report is for. The site does NOT
-    send email and does NOT share the address anywhere.
+  * The email address is stored in the job's meta file so the results
+    page can show who the report is for, and kept in a short
+    in-memory interest list (email, shop, time, design count) that
+    the owner can read at /interest with a secret key. When SMTP is
+    configured through environment variables, each finished check
+    also sends the owner ONE notification email; that send is
+    best-effort and can never break or delay a check. Addresses are
+    never shared with anyone else.
   * The site never asks for a store password and never logs into
     anyone's store. It works only from the files a seller uploads.
 
@@ -42,14 +47,20 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
+import smtplib
 import subprocess
 import sys
+import threading
 import time
 import uuid
 import zipfile
+from datetime import datetime
+from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 # ---------------------------------------------------------------- config
 BASE_DIR = Path(__file__).resolve().parent
@@ -363,6 +374,9 @@ $14.99/month subscription below.</p>
 <label for="email">Your email</label>
 <input type="email" id="email" name="email" required
 placeholder="you@example.com">
+<p>We keep your email address so we can email you about FixMyMerch —
+news, offers, and your check results. No spam. If you ever want off
+the list, just reply and say so, and we will remove you.</p>
 <label for="shop">Shop name <span class="muted">(optional — shown on your report)</span></label>
 <input type="text" id="shop" name="shop" maxlength="80" placeholder="My POD shop">
 <label for="designs">Design images — select files, or one .zip of them</label>
@@ -749,6 +763,112 @@ def build_fixed_listings(job_dir: Path, listing_path):
     return out
 
 
+# ------------------------------------------- owner notify + interest
+# Every finished check is a seller showing interest, so the owner hears
+# about it two ways:
+#   1. ONE notification email to the owner (best-effort — see below).
+#   2. A line in the in-memory interest list, readable by the owner at
+#      /interest?key=<INTEREST_KEY>. The list lives in memory only, so
+#      it resets when the (free) host restarts the service — the email
+#      is the durable record; this list is the backup.
+# Everything is configured through environment variables only:
+#   NOTIFY_TO    where notifications go (default triple7hooker@gmail.com)
+#   SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS
+#                the mailbox the notification is sent from. Port 465
+#                uses SMTP over SSL; any other port (587) uses STARTTLS.
+#   SMTP_FROM    From address (default: SMTP_USER)
+#   INTEREST_KEY secret key for /interest; when unset, /interest is 404.
+# If any SMTP variable is missing, no email is attempted. If sending
+# fails, the failure is logged to stderr only — the notification runs
+# on a background thread after the results are computed and can never
+# break or visibly delay the seller's check.
+
+INTEREST_LIST = []          # [{"email", "shop", "when", "designs"}]
+_INTEREST_LOCK = threading.Lock()
+
+
+def _now_stamp() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def record_interest(email: str, shop: str, designs: int, when: str):
+    with _INTEREST_LOCK:
+        INTEREST_LIST.append({"email": email, "shop": shop,
+                              "when": when, "designs": designs})
+
+
+def interest_text() -> str:
+    """The interest list as plain text, one check per line:
+    'email | shop | timestamp | designs'."""
+    with _INTEREST_LOCK:
+        rows = list(INTEREST_LIST)
+    return "".join(f"{r['email']} | {r['shop']} | {r['when']} | "
+                   f"{r['designs']}\n" for r in rows)
+
+
+def _smtp_config():
+    """SMTP settings from the environment, or None when email is not
+    configured (any required variable missing)."""
+    host = os.environ.get("SMTP_HOST", "").strip()
+    user = os.environ.get("SMTP_USER", "").strip()
+    password = os.environ.get("SMTP_PASS", "")
+    if not host or not user or not password:
+        return None
+    try:
+        port = int(os.environ.get("SMTP_PORT", "465"))
+    except ValueError:
+        port = 465
+    return {"host": host, "port": port, "user": user, "password": password,
+            "from": os.environ.get("SMTP_FROM", "").strip() or user,
+            "to": os.environ.get("NOTIFY_TO", "").strip()
+                  or "triple7hooker@gmail.com"}
+
+
+def _send_owner_notification(email, shop, designs, flagged, fixed_files,
+                             listings_made, when):
+    cfg = _smtp_config()
+    if cfg is None:
+        return
+    msg = EmailMessage()
+    msg["From"] = cfg["from"]
+    msg["To"] = cfg["to"]
+    msg["Subject"] = f"FixMyMerch: new check run by {email}"
+    msg.set_content("\n".join([
+        "A seller just ran a catalog health check on FixMyMerch.",
+        "",
+        f"Seller email: {email}",
+        f"Shop name: {shop if shop else '(not given)'}",
+        f"Design files checked: {designs}",
+        f"Designs flagged for artwork shape: {flagged}",
+        f"Fixed artwork files produced: {fixed_files}",
+        "Ready-to-paste listing file made: "
+        + ("yes" if listings_made else "no"),
+        f"Date/time: {when}",
+        ""]))
+    if cfg["port"] == 465:
+        with smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=20) as srv:
+            srv.login(cfg["user"], cfg["password"])
+            srv.send_message(msg)
+    else:
+        with smtplib.SMTP(cfg["host"], cfg["port"], timeout=20) as srv:
+            srv.starttls()
+            srv.login(cfg["user"], cfg["password"])
+            srv.send_message(msg)
+
+
+def notify_owner_of_check(email, shop, designs, flagged, fixed_files,
+                          listings_made, when):
+    """Fire the owner notification on a background daemon thread.
+    Any failure is logged to stderr and otherwise invisible."""
+    def _run():
+        try:
+            _send_owner_notification(email, shop, designs, flagged,
+                                     fixed_files, listings_made, when)
+        except Exception as e:  # notification must never break a check
+            sys.stderr.write(f"FixMyMerch notify: owner email failed: {e}\n")
+    threading.Thread(target=_run, daemon=True).start()
+
+
 # -------------------------------------------------------------- handler
 class Handler(BaseHTTPRequestHandler):
     server_version = "FixMyMerch/1.0"
@@ -806,6 +926,17 @@ class Handler(BaseHTTPRequestHandler):
             if path.exists():
                 self._send(200, path.read_bytes(), "text/markdown; charset=utf-8",
                            {"Content-Disposition": 'attachment; filename="fixmymerch-fixed-listings.md"'})
+                return
+        parsed = urlparse(self.path)
+        if parsed.path in ("/interest", "/interest/"):
+            # Owner-only backup record of who ran a check. Without the
+            # INTEREST_KEY env var set — or with the wrong key — this
+            # path simply does not exist (falls through to the 404).
+            key_env = os.environ.get("INTEREST_KEY", "")
+            key_given = parse_qs(parsed.query).get("key", [""])[0]
+            if key_env and secrets.compare_digest(key_given, key_env):
+                self._send(200, interest_text().encode("utf-8"),
+                           "text/plain; charset=utf-8")
                 return
         self._send(404, (PAGE_HEAD.format(title="Not found", css=CSS)
                          + '<div class="card"><h1>Not found</h1><p>That page is not here. '
@@ -952,6 +1083,14 @@ short time, so you can download them.</p>
 {notes}
 <div class="card report">{report_html}</div>
 """ + SUBSCRIBE_CARD
+        # The check completed successfully: record the seller's
+        # interest and let the owner know (best-effort, background —
+        # see the notify section above).
+        when = _now_stamp()
+        record_interest(email, shop, count, when)
+        notify_owner_of_check(email, shop, count, fix_info["zip_designs"],
+                              fix_info["zip_files"], fix_info["listings"],
+                              when)
         self._send(200, (PAGE_HEAD.format(title="Your Health Report", css=CSS)
                          + body_html + PAGE_FOOT).encode("utf-8"))
 
