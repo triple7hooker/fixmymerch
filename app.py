@@ -70,6 +70,8 @@ CHECKER = _LOCAL_CHECKER if _LOCAL_CHECKER.exists() else (
 LOGO_FILE = BASE_DIR / "assets" / "logo.png"
 VIDEO_FILE = BASE_DIR / "assets" / "demo-video.mp4"
 JOBS_DIR = BASE_DIR / "jobs"
+REVIEWS_DIR = BASE_DIR / "reviews"
+REVIEWS_FILE = REVIEWS_DIR / "reviews.jsonl"
 
 STRIPE_LINK = "https://buy.stripe.com/7sY4gz7M2cRIeBcgVM0gw00"
 
@@ -136,6 +138,20 @@ a.btn.sub:hover{background:var(--accent-dark)}
 border-radius:8px;padding:3px 12px;font-size:14px;letter-spacing:.4px;
 vertical-align:middle;margin-left:8px}
 .small{font-size:16px}
+textarea{width:100%;padding:10px 12px;font-size:15px;border:1px solid #b9bed6;
+border-radius:8px;background:#fff;font-family:inherit}
+select{width:100%;padding:10px 12px;font-size:15px;border:1px solid #b9bed6;
+border-radius:8px;background:#fff}
+.review{border-top:1px solid var(--line);padding:14px 0 4px}
+.review:first-of-type{border-top:0}
+.stars{color:var(--warn);font-size:17px;letter-spacing:2px}
+.adminbox{background:#fff8ec;border:1px solid #ecd9ac;border-radius:10px;
+padding:14px 16px;margin:0 0 14px}
+button.mini{margin-top:8px;margin-right:8px;background:var(--brand);color:#fff;
+border:0;padding:8px 14px;font-size:14px;font-weight:700;border-radius:8px;
+cursor:pointer}
+button.mini.danger{background:var(--accent)}
+button.mini.danger:hover{background:var(--accent-dark)}
 """
 
 PAGE_HEAD = """<!DOCTYPE html>
@@ -406,8 +422,208 @@ store password</b> and never
 logs into your store. Everything runs from the files you choose to
 upload, the same files you send to your stores.</p>
 </div>
-""" + SUBSCRIBE_CARD
+""" + SUBSCRIBE_CARD + reviews_card()
     return (PAGE_HEAD.format(title="Catalog Health Check", css=CSS) + body + PAGE_FOOT).encode("utf-8")
+
+
+# ------------------------------------------------------ reviews store
+# Public reviews: anyone can submit praise or a complaint. A review
+# does NOT appear on the site until the owner approves it on the
+# owner page (/reviews-admin, same key as /interest). The owner can
+# approve, edit, or delete any review there. Stored as JSON lines.
+
+_REVIEWS_LOCK = threading.Lock()
+
+
+def _review_stamp() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def read_reviews() -> list:
+    try:
+        lines = REVIEWS_FILE.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            continue
+    return out
+
+
+def write_reviews(rows: list) -> None:
+    REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+    with _REVIEWS_LOCK:
+        with REVIEWS_FILE.open("w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+
+
+def save_review(review: dict) -> None:
+    rows = read_reviews()
+    rows.append(review)
+    write_reviews(rows)
+
+
+def _stars(n) -> str:
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        n = 5
+    n = max(1, min(5, n))
+    return "★" * n + "☆" * (5 - n)
+
+
+def _fm_page(title: str, body: str) -> bytes:
+    return (PAGE_HEAD.format(title=title, css=CSS) + body
+            + PAGE_FOOT).encode("utf-8")
+
+
+def reviews_card() -> str:
+    approved = [r for r in read_reviews()
+                if r.get("status") == "approved"]
+    if approved:
+        items = ""
+        for r in approved:
+            shop = (f' — <i>{html.escape(r.get("book", ""))}</i>'
+                    if r.get("book") else "")
+            items += (f'<div class="review"><span class="stars">'
+                      f'{_stars(r.get("rating", 5))}</span><br>'
+                      f'{html.escape(r.get("text", ""))}<br>'
+                      f'<span class="muted small">— '
+                      f'{html.escape(r.get("name", ""))}{shop}</span>'
+                      f'</div>')
+        reviews_html = items
+    else:
+        reviews_html = """
+<p class="muted">No reviews posted yet. FixMyMerch runs on the
+owner's own 245-design catalog first — and the first 10 sellers get
+a free check. If we checked yours, your words belong here, good or
+bad.</p>
+"""
+    return f"""
+<div class="card">
+<h2>What sellers say</h2>
+{reviews_html}
+<p><a class="btn" href="/review">Leave a review — praise or vent</a></p>
+<p class="muted small">Reviews are read by the owner before they
+appear here. Praise and complaints both get posted — that's the
+deal. Spam and abuse don't.</p>
+</div>
+"""
+
+
+def review_page(error: str = "") -> bytes:
+    err = (f'<div class="err"><b>That didn\'t go through:</b> '
+           f'{html.escape(error)}</div>') if error else ""
+    star_opts = "".join(
+        f'<option value="{n}"{" selected" if n == 5 else ""}>'
+        f'{"★" * n}{"☆" * (5 - n)}</option>' for n in (5, 4, 3, 2, 1))
+    body = f"""
+<div class="card">
+<h1>Leave a review</h1>
+<p>Did FixMyMerch find real problems in your catalog? Say so. Did we
+get something wrong? Say that too — plain words help the next seller,
+and they help us. Your review is read by the owner before it appears
+on the site.</p>
+{err}
+<form method="post" action="/review">
+<label for="rname">Your name</label>
+<input type="text" id="rname" name="name" required maxlength="120"
+placeholder="Your name">
+<label for="rbook">Shop name <span class="muted">(optional — shown with your review)</span></label>
+<input type="text" id="rbook" name="book" maxlength="200"
+placeholder="Your shop">
+<label for="rrating">Your rating</label>
+<select id="rrating" name="rating">{star_opts}</select>
+<label for="rtext">Your review</label>
+<textarea id="rtext" name="text" required maxlength="2000" rows="6"
+placeholder="What the check found — or missed — in plain words."></textarea>
+<button class="go" type="submit">Send my review</button>
+</form>
+</div>
+"""
+    return _fm_page("Leave a Review", body)
+
+
+def review_thanks_page(name: str) -> bytes:
+    first = html.escape(name.split()[0]) if name.split() else "there"
+    body = f"""
+<div class="card">
+<h1>Thank you, {first}.</h1>
+<p>Your review is in. The owner reads every review before it appears
+on the site — praise and complaints both get posted. Watch the home
+page; yours will be there once it's read.</p>
+<p><a class="btn" href="/">Back to the home page</a></p>
+</div>
+"""
+    return _fm_page("Review Received", body)
+
+
+def reviews_admin_page(key: str) -> bytes:
+    rows = read_reviews()
+    if not rows:
+        listing = "<p>No reviews yet.</p>"
+    else:
+        parts = []
+        for r in reversed(rows):
+            rid = html.escape(str(r.get("id", "")))
+            status = r.get("status", "pending")
+            toggle = "unapprove" if status == "approved" else "approve"
+            toggle_label = ("Take off the site" if status == "approved"
+                            else "Approve — put it on the site")
+            star_opts = "".join(
+                f'<option value="{n}"'
+                f'{" selected" if str(r.get("rating", 5)) == str(n) else ""}>'
+                f'{n} stars</option>' for n in (5, 4, 3, 2, 1))
+            parts.append(f"""
+<div class="adminbox">
+<b>{html.escape(r.get('name', ''))}</b>
+{' — <i>' + html.escape(r.get('book', '')) + '</i>' if r.get('book') else ''}
+· {_stars(r.get('rating', 5))} · <b>{html.escape(status.upper())}</b>
+· <span class="muted small">{html.escape(r.get('when', ''))}</span><br>
+{html.escape(r.get('text', ''))}
+<form method="post" action="/reviews-admin?key={html.escape(key)}">
+<input type="hidden" name="id" value="{rid}">
+<input type="hidden" name="action" value="{toggle}">
+<button class="mini" type="submit">{toggle_label}</button>
+</form>
+<form method="post" action="/reviews-admin?key={html.escape(key)}">
+<input type="hidden" name="id" value="{rid}">
+<input type="hidden" name="action" value="edit">
+<label>Name</label>
+<input type="text" name="name" value="{html.escape(r.get('name', ''), quote=True)}" maxlength="120">
+<label>Shop name</label>
+<input type="text" name="book" value="{html.escape(r.get('book', ''), quote=True)}" maxlength="200">
+<label>Rating</label>
+<select name="rating">{star_opts}</select>
+<label>Review text</label>
+<textarea name="text" rows="4" maxlength="2000">{html.escape(r.get('text', ''))}</textarea>
+<button class="mini" type="submit">Save edits</button>
+</form>
+<form method="post" action="/reviews-admin?key={html.escape(key)}"
+onsubmit="return confirm('Delete this review for good?')">
+<input type="hidden" name="id" value="{rid}">
+<input type="hidden" name="action" value="delete">
+<button class="mini danger" type="submit">Delete</button>
+</form>
+</div>
+""")
+        listing = "".join(parts)
+    body = f"""
+<div class="card">
+<h1>Reviews — owner page</h1>
+<p>Every review ever sent, newest first. Approve puts it on the
+site; edits save in place; delete removes it for good.</p>
+{listing}
+</div>
+"""
+    return _fm_page("Reviews — Owner", body)
 
 
 # ------------------------------------------------------- markdown -> html
@@ -939,6 +1155,17 @@ class Handler(BaseHTTPRequestHandler):
                            {"Content-Disposition": 'attachment; filename="fixmymerch-fixed-listings.md"'})
                 return
         parsed = urlparse(self.path)
+        if parsed.path in ("/review", "/review/"):
+            self._send(200, review_page())
+            return
+        if parsed.path in ("/reviews-admin", "/reviews-admin/"):
+            # Owner-only review moderation, same key as /interest.
+            # Without the key this path does not exist (404 below).
+            key_env = os.environ.get("INTEREST_KEY", "")
+            key_given = parse_qs(parsed.query).get("key", [""])[0]
+            if key_env and secrets.compare_digest(key_given, key_env):
+                self._send(200, reviews_admin_page(key_given))
+                return
         if parsed.path in ("/interest", "/interest/"):
             # Owner-only backup record of who ran a check. Without the
             # INTEREST_KEY env var set — or with the wrong key — this
@@ -955,7 +1182,97 @@ class Handler(BaseHTTPRequestHandler):
                          + PAGE_FOOT).encode("utf-8"))
 
     def do_POST(self):
-        if self.path != "/check":
+        parsed = urlparse(self.path)
+        if parsed.path in ("/review", "/review/",
+                           "/reviews-admin", "/reviews-admin/"):
+            # Small urlencoded forms (review submit / owner
+            # moderation) — read the body once, capped small.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0 or length > 100000:
+                self._send(400, review_page(
+                    "the form came through empty or too large. "
+                    "Please try again."))
+                return
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            fields = {k: v[0].strip()
+                      for k, v in parse_qs(raw).items()}
+            if parsed.path in ("/review", "/review/"):
+                rname = fields.get("name", "")[:120]
+                rbook = fields.get("book", "")[:200]
+                rtext = fields.get("text", "")[:2000]
+                try:
+                    rrating = int(fields.get("rating", "5"))
+                    if not 1 <= rrating <= 5:
+                        rrating = 5
+                except ValueError:
+                    rrating = 5
+                if not rname:
+                    self._send(400, review_page(
+                        "please enter your name."))
+                    return
+                if not rtext:
+                    self._send(400, review_page(
+                        "please write your review — even one line "
+                        "helps."))
+                    return
+                review = {"id": uuid.uuid4().hex[:12], "name": rname,
+                          "book": rbook, "rating": rrating,
+                          "text": rtext, "when": _review_stamp(),
+                          "status": "pending"}
+                try:
+                    save_review(review)
+                except OSError as e:
+                    sys.stderr.write(f"FixMyMerch reviews: save "
+                                     f"failed: {e}\n")
+                    self._send(500, review_page(
+                        "something went wrong saving your review. "
+                        "Please try again in a minute."))
+                    return
+                self._send(200, review_thanks_page(rname))
+                return
+            # ---- owner moderation: approve / unapprove / edit /
+            # delete, keyed like /interest.
+            key_env = os.environ.get("INTEREST_KEY", "")
+            key_given = parse_qs(parsed.query).get("key", [""])[0]
+            if not (key_env
+                    and secrets.compare_digest(key_given, key_env)):
+                self._send(404, b"not found", "text/plain")
+                return
+            rid = fields.get("id", "")
+            action = fields.get("action", "")
+            rows = read_reviews()
+            target = next((r for r in rows if r.get("id") == rid),
+                          None)
+            if target is not None:
+                if action == "approve":
+                    target["status"] = "approved"
+                elif action == "unapprove":
+                    target["status"] = "pending"
+                elif action == "delete":
+                    rows = [r for r in rows if r.get("id") != rid]
+                elif action == "edit":
+                    target["name"] = fields.get("name", "")[:120] \
+                        or target.get("name", "")
+                    target["book"] = fields.get("book", "")[:200]
+                    target["text"] = fields.get("text", "")[:2000] \
+                        or target.get("text", "")
+                    try:
+                        rv = int(fields.get("rating", "5"))
+                        if 1 <= rv <= 5:
+                            target["rating"] = rv
+                    except ValueError:
+                        pass
+                try:
+                    write_reviews(rows)
+                except OSError as e:
+                    sys.stderr.write(f"FixMyMerch reviews: admin "
+                                     f"write failed: {e}\n")
+            self._send(200, reviews_admin_page(key_given))
+            return
+        if parsed.path != "/check":
             self._send(404, b"not found", "text/plain")
             return
         sweep_old_jobs()
@@ -1119,6 +1436,7 @@ def main():
     if not CHECKER.exists():
         sys.exit(f"checker script not found: {CHECKER}")
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
     srv = ThreadingHTTPServer((host, port), Handler)
     print(f"FixMyMerch on http://{host}:{port}  (checker: {CHECKER})")
     try:
