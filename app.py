@@ -162,7 +162,7 @@ PAGE_HEAD = """<!DOCTYPE html>
 <style>{css}</style></head><body>
 <header><div class="wrap"><img class="logo-img" src="/logo.png"
 alt="FixMyMerch">
-<div class="tagline">The catalog health check for print-on-demand sellers.</div>
+<div class="tagline">We fix print-on-demand catalogs — and hand the fixes back ready to upload.</div>
 </div></header><main><div class="wrap">
 """
 
@@ -175,11 +175,11 @@ Your uploaded images are deleted as soon as your check finishes.</div></footer>
 
 SUBSCRIBE_CARD = f"""
 <div class="card">
-<h2>Keep your catalog healthy, automatically</h2>
+<h2>We keep your catalog fixed, automatically</h2>
 <p class="price">FixMyMerch&trade; — $14.99/month</p>
-<p>Ongoing monitoring for your whole catalog: new uploads checked before
-they go live, duplicates and tag problems caught early, and a fresh health
-report whenever you add designs.</p>
+<p>Ongoing fixing for your whole catalog: new designs fixed before
+they go live, duplicates and tag problems fixed as they appear, and
+fresh fixed files whenever you add designs.</p>
 <p><b>One subscription covers YOU &mdash; not your stores.</b> Redbubble,
 TeePublic, Etsy, Printify &mdash; every store you own is covered under the
 same $14.99/month. No per-store fees, ever.</p>
@@ -187,15 +187,16 @@ same $14.99/month. No per-store fees, ever.</p>
 <ol>
 <li>We email you and tell you exactly how to send your design files.
 <b>We never ask for your store login or password &mdash; ever.</b></li>
-<li>We check your catalog: true duplicates (your color variants are
-<i>not</i> duplicates and always stay), tag counts, and artwork that
-gets cropped on products.</li>
-<li>You get back a plain report of what we found, corrected artwork
-files sized right for the products, and paste-ready titles and tags
-&mdash; you re-upload to your stores yourself, so your accounts stay
-in your hands.</li>
-<li>From then on, new designs get the same check before they go
-live.</li>
+<li>We fix what's broken: artwork resized and centered for the
+products it sits on, tags trimmed or filled to each store's limit,
+and true duplicates separated from your color variants (variants
+stay &mdash; they're yours on purpose).</li>
+<li>You get back the corrected files, paste-ready titles and tags,
+and a short plain list of everything we changed.</li>
+<li>Your only job is re-uploading the fixed files. Minutes, not
+hours.</li>
+<li>From then on, new designs get fixed before they go live, so the
+problems never reach your store.</li>
 </ol>
 <p><a class="btn sub" href="{STRIPE_LINK}" target="_blank"
 rel="noopener">Subscribe — $14.99/month</a></p>
@@ -266,9 +267,9 @@ it's the only one support can help with.</li>
 <h2>While you wait: fix what you can control</h2>
 <p>Pending is a good time to clean your catalog — too many tags, the
 same design uploaded twice, artwork that gets cropped on phone cases.
-That's exactly what our free catalog health check looks for, and it
+That's exactly what our free fix looks for and corrects, and it
 works from your own files: no store login, no password, ever.</p>
-<p><a class="btn" href="/">Run the free health check</a></p>
+<p><a class="btn" href="/">Get the free fix</a></p>
 </div>
 """ + SUBSCRIBE_CARD
     return (PAGE_HEAD.format(title="Why is my TeePublic account still Pending?", css=CSS) + body + PAGE_FOOT).encode("utf-8")
@@ -342,7 +343,7 @@ plus the fixes themselves: fixed artwork files (your flagged designs
 shrunk to fit and centered on portrait, landscape and square print
 canvases, ready to upload) and a ready-to-paste listing file with your
 tags already trimmed to each platform's rules.</p>
-<p><a class="btn" href="/">Run the free health check on your catalog</a></p>
+<p><a class="btn" href="/">Get your free fix on your catalog</a></p>
 </div>
 """ + SUBSCRIBE_CARD
     return (PAGE_HEAD.format(title="See it work — a real check", css=CSS) + body + PAGE_FOOT).encode("utf-8")
@@ -352,37 +353,45 @@ def landing_page(error: str = "") -> bytes:
     err = f'<div class="err"><b>That didn\'t go through:</b> {html.escape(error)}</div>' if error else ""
     body = f"""
 <div class="card">
-<h1>Your catalog has problems you can't see. We find them.</h1>
+<h1>FixMyMerch fixes your catalog for you.</h1>
 <p>Somewhere in your catalog there's a design with too many tags, a file
 you uploaded twice, and artwork that gets its edges chopped off on phone
-cases. Most sellers only find out when a listing gets pulled or a buyer
-complains. FixMyMerch&trade; checks your own design files and tells you,
-in plain language, exactly what's broken and how to fix it.</p>
+cases. You could spend hours finding and fixing all of it by hand — or
+send us your design files and get back print-ready artwork sized and
+centered right for every product, tags fixed to each store's limit, and
+paste-ready titles and tags. The report is just the list of what we
+changed. <b>Other tools show you a list of problems. FixMyMerch hands
+you back the fixes.</b></p>
 <div class="steps">
 <div class="step"><b>1. Upload</b><br>Your design images (or one .zip of
 them), plus a listing file with titles &amp; tags if you have one.</div>
-<div class="step"><b>2. We check</b><br>Tag rules, duplicates, color
-variants, and how your artwork's shape fits real product print areas.</div>
-<div class="step"><b>3. You fix</b><br>A plain-language report, plus the
-fixes themselves: fixed artwork files and ready-to-paste tags. Yours to
-download.</div>
+<div class="step"><b>2. We fix</b><br>Artwork resized and centered for
+real product print areas, tags fixed to each platform's rules,
+duplicates separated from your color variants.</div>
+<div class="step"><b>3. You re-upload</b><br>The fixed artwork files and
+ready-to-paste listings come back to you. Minutes of your time, not
+hours.</div>
 </div>
 </div>
 
 <div class="card">
-<h2>What it checks</h2>
+<h2>What we fix</h2>
 <ul class="checks">
 <li><b>Exact duplicates vs. color variants.</b> The same design uploaded
 twice can get a listing pulled. The same artwork in different colors is
-usually fine. We tell you which is which, design by design.</li>
+usually fine. We separate them for you, design by design — variants
+stay, true duplicates get flagged out of your re-upload set.</li>
 <li><b>Tag rules for every platform you sell on.</b> Redbubble caps you
 at 15 tags. TeePublic tag boxes hold 100 characters per tag. And if you
-sell on Etsy: 13 tags max, 20 characters each — we flag that too.</li>
+sell on Etsy: 13 tags max, 20 characters each. We trim or fill your
+tags to each store's limit and hand them back ready to paste.</li>
 <li><b>Artwork fit.</b> Wide artwork on a tall product (like a phone
 case) and tall artwork on a wide product (like a mug) gets cropped. We
-flag the mismatches before your buyers see them.</li>
+resize and center your artwork for the products it sits on, so the
+letters stop getting chopped.</li>
 <li><b>Missing and extra files.</b> Listing entries with no design file
-behind them, and design files that never made it into a listing.</li>
+behind them, and design files that never made it into a listing — we
+match them up and tell you what's what.</li>
 </ul>
 </div>
 
@@ -404,10 +413,12 @@ example</a>.</p>
 </div>
 
 <div class="card">
-<h2>Run your catalog health check <span class="free">FREE</span></h2>
-<p><b>Free catalog health check for the first 10 sellers</b> — full
-report, no card, no catch. After that, checks are part of the
-$14.99/month subscription below.</p>
+<h2>Get your first fix <span class="free">FREE</span></h2>
+<p><b>Free fix for the first 10 sellers</b> — send your designs and we
+send back your worst problems fixed: artwork sized right, tags fixed,
+titles and tags ready to paste. The full check is included, no card,
+no catch. After that, fixes are part of the $14.99/month subscription
+below.</p>
 {err}
 <form method="post" action="/check" enctype="multipart/form-data">
 <label for="email">Your email</label>
