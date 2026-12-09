@@ -183,9 +183,25 @@ report whenever you add designs.</p>
 <p><b>One subscription covers YOU &mdash; not your stores.</b> Redbubble,
 TeePublic, Etsy, Printify &mdash; every store you own is covered under the
 same $14.99/month. No per-store fees, ever.</p>
+<p><b>What happens after you subscribe, in order:</b></p>
+<ol>
+<li>We email you and tell you exactly how to send your design files.
+<b>We never ask for your store login or password &mdash; ever.</b></li>
+<li>We check your catalog: true duplicates (your color variants are
+<i>not</i> duplicates and always stay), tag counts, and artwork that
+gets cropped on products.</li>
+<li>You get back a plain report of what we found, corrected artwork
+files sized right for the products, and paste-ready titles and tags
+&mdash; you re-upload to your stores yourself, so your accounts stay
+in your hands.</li>
+<li>From then on, new designs get the same check before they go
+live.</li>
+</ol>
 <p><a class="btn sub" href="{STRIPE_LINK}" target="_blank"
 rel="noopener">Subscribe — $14.99/month</a></p>
-<p class="muted small">Secure checkout by Stripe. Cancel anytime.</p>
+<p class="muted small">Secure checkout by Stripe. Cancel anytime.
+After you subscribe, the first email from us tells you how to send
+your first batch of designs.</p>
 </div>
 """
 
