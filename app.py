@@ -76,6 +76,9 @@ VIDEO_FILE = BASE_DIR / "assets" / "demo-video.mp4"
 JOBS_DIR = BASE_DIR / "jobs"
 REVIEWS_DIR = BASE_DIR / "reviews"
 REVIEWS_FILE = REVIEWS_DIR / "reviews.jsonl"
+SEND_DIR = BASE_DIR / "send"
+SEND_SIGNUPS_FILE = SEND_DIR / "signups.jsonl"
+_SEND_LOCK = threading.Lock()
 
 STRIPE_LINK = "https://buy.stripe.com/7sY4gz7M2cRIeBcgVM0gw00"
 
@@ -560,6 +563,78 @@ def save_review(review: dict) -> None:
     rows = read_reviews()
     rows.append(review)
     write_reviews(rows)
+
+
+
+# ------------------------------------------------------------------
+# AOBE Send — the /send50000 offer page (Dec 18, 2026).
+# The FixMyMerch brand is shelved; its domain now carries AOBE Send.
+# First-list signups only: no payment button, no card asked. Stripe
+# wiring comes later, on the owner's word.
+# ------------------------------------------------------------------
+
+SEND50000_HTML = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>AOBE Send — 50,000 emails a month, $19.77 a month</title>\n<style>\n  body { font-family: Georgia, serif; margin: 0; background: #fdfcf8;\n         color: #1a1a1a; }\n  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }\n  h1 { font-size: 2.2rem; line-height: 1.25; }\n  .big { font-size: 1.35rem; line-height: 1.5; }\n  ol.steps li { font-size: 1.2rem; line-height: 1.5; margin: 14px 0; }\n  form { margin-top: 28px; }\n  label { display: block; font-size: 1.1rem; margin: 16px 0 6px; }\n  input { font-size: 1.1rem; padding: 10px; width: 100%;\n          box-sizing: border-box; }\n  button { font-size: 1.2rem; padding: 12px 28px; margin-top: 20px;\n           background: #1a1a1a; color: #fff; border: 0; cursor: pointer; }\n  .fine { font-size: 1rem; color: #444; }\n</style>\n</head>\n<body>\n<main>\n  <h1>Send 50,000 emails a month.<br>$19.77 a month.</h1>\n  <p class="big">No per-email meter. No review jail. No fine print.</p>\n  <p class="big">One price. That is the whole deal.</p>\n\n  <h2>What happens after you pay</h2>\n  <ol class="steps">\n    <li>You get your sending account.</li>\n    <li>We walk you through proving your domain is yours. Three short\n        records. We show you every click.</li>\n    <li>Your sender warms up on a set schedule — small sends growing\n        over the first weeks, because that is what lands mail in\n        inboxes.</li>\n    <li>Then you send.</li>\n  </ol>\n\n  <h2>Get on the first list</h2>\n  <p class="big">We are opening the doors to a first group of senders.\n  Put your name and email down and we will write you when your spot\n  is ready. No charge today. No card asked.</p>\n  <form method="post" action="/send50000/signup">\n    <label for="name">Your name</label>\n    <input id="name" name="name" type="text" required>\n    <label for="email">Your email</label>\n    <input id="email" name="email" type="email" required>\n    <button type="submit">Put me on the list</button>\n  </form>\n  <p class="fine">AOBE Send is a service of AOBE Incorporated.</p>\n</main>\n</body>\n</html>\n'
+
+
+def send50000_page() -> bytes:
+    return SEND50000_HTML.encode("utf-8")
+
+
+def send50000_thanks_page(name: str) -> bytes:
+    safe = (name or "friend").replace("<", "").replace(">", "")[:60]
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, "
+            "initial-scale=1'><title>You are on the list — AOBE Send"
+            "</title></head><body style='font-family:Georgia,serif;"
+            "max-width:640px;margin:40px auto;padding:0 20px'>"
+            "<h1>You are on the list, " + safe + ".</h1>"
+            "<p style='font-size:1.2rem'>We will write you when your "
+            "spot is ready. No charge today. No card asked.</p>"
+            "</body></html>").encode("utf-8")
+
+
+def read_send_signups() -> list:
+    try:
+        lines = SEND_SIGNUPS_FILE.read_text(
+            encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for ln in lines:
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            continue
+    return out
+
+
+def record_send_signup(name: str, email: str) -> bool:
+    """Save one first-list signup. Returns False if the email is
+    already on the list."""
+    email = (email or "").strip().lower()
+    name = (name or "").strip()
+    if not name or "@" not in email or "." not in email.split("@")[-1]:
+        return False
+    with _SEND_LOCK:
+        rows = read_send_signups()
+        if any(r.get("email") == email for r in rows):
+            return False
+        rows.append({"name": name, "email": email,
+                     "when": _review_stamp()})
+        SEND_DIR.mkdir(parents=True, exist_ok=True)
+        with SEND_SIGNUPS_FILE.open("w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+    return True
+
+
+def send_signups_text() -> str:
+    rows = read_send_signups()
+    return "".join(f"{r.get('name','')} | {r.get('email','')} | "
+                   f"{r.get('when','')}\n" for r in rows)
 
 
 def _stars(n) -> str:
@@ -2171,6 +2246,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/demo", "/demo/"):
             self._send(200, demo_page())
             return
+        if self.path in ("/send50000", "/send50000/"):
+            self._send(200, send50000_page())
+            return
+        if self.path.split("?")[0] in ("/send50000/list",
+                                       "/send50000/list/"):
+            # Owner-only first-list record, keyed like /interest.
+            # Without the key this path does not exist (404 below).
+            key_env = os.environ.get("INTEREST_KEY", "")
+            key_given = parse_qs(
+                urlparse(self.path).query).get("key", [""])[0]
+            if key_env and secrets.compare_digest(key_given, key_env):
+                self._send(200, send_signups_text().encode("utf-8"),
+                           "text/plain; charset=utf-8")
+                return
         if self.path in ("/logo.png", "/favicon.ico") and LOGO_FILE.exists():
             self._send(200, LOGO_FILE.read_bytes(), "image/png",
                        {"Cache-Control": "public, max-age=86400"})
@@ -2379,6 +2468,38 @@ class Handler(BaseHTTPRequestHandler):
                     sys.stderr.write(f"FixMyMerch reviews: admin "
                                      f"write failed: {e}\n")
             self._send(200, reviews_admin_page(key_given))
+            return
+        if parsed.path in ("/send50000/signup", "/send50000/signup/"):
+            # First-list signup for AOBE Send — name + email only,
+            # no charge, no card. Small urlencoded form.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0 or length > 100000:
+                self._send(400, b"the form came through empty. "
+                           b"Please try again.", "text/plain")
+                return
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            fields = {k: v[0].strip()
+                      for k, v in parse_qs(raw).items()}
+            sname = fields.get("name", "")[:120]
+            semail = fields.get("email", "")[:200]
+            if not sname or "@" not in semail:
+                self._send(400, b"a name and a real email are both "
+                           b"needed. Please go back and try again.",
+                           "text/plain")
+                return
+            try:
+                record_send_signup(sname, semail)
+            except OSError as e:
+                sys.stderr.write(f"AOBE Send signup: save failed: "
+                                 f"{e}\n")
+                self._send(500, b"something went wrong saving your "
+                           b"signup. Please try again in a minute.",
+                           "text/plain")
+                return
+            self._send(200, send50000_thanks_page(sname))
             return
         if parsed.path != "/check":
             self._send(404, b"not found", "text/plain")
