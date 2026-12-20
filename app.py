@@ -566,6 +566,75 @@ def save_review(review: dict) -> None:
 
 
 
+# The billboard rules, copied verbatim from the main stylesheet
+# above. The standalone Send pages below build their own <head>
+# and never see the shared CSS, but _bb_inject still puts the
+# sign on them — without these rules the sign renders unstyled:
+# no flex, bookend logos at natural size, stacked around the
+# message (the doubled, oversized sign reported Dec 20, 2026).
+# Keep in sync with the .billboard rules in the main stylesheet.
+_BILLBOARD_CSS = """/* AOBE Alert billboard (ported from AOBE Stats, Dec 17, 2026):
+   the owner's headline banner -- bright gold, electric-blue
+   headline type, on every page while a message is set (or while
+   an alert/test has taken the board over). Cycle paced by the
+   script rendered with the banner: flash burst, the message runs
+   only if wider than the bar, then a long still hold. */
+.billboard{background:linear-gradient(180deg,#ffe066 0%,#ffc933 55%,#f5a300 100%);
+color:#0070f0;font-weight:900;
+font-size:clamp(20px,4.6vw,32px);line-height:1.22;
+letter-spacing:.01em;overflow:hidden;
+border-bottom:3px solid #b97e00;
+display:flex;align-items:stretch;padding:0}
+.billboard .bb-logo{background:#000;object-fit:contain;
+align-self:stretch;flex:0 1 auto;
+width:clamp(72px,19vw,190px);min-width:56px}
+.billboard .bb-mid{flex:1 1 auto;min-width:0;overflow:hidden;
+text-align:center;padding:14px 10px}
+.billboard .bb-in{display:inline-block;white-space:nowrap;
+will-change:transform}
+.billboard.bb-run .bb-in{
+transform:translateX(calc(-1 * var(--bbshift,0px)));
+transition:transform var(--bbdur,6s) linear}
+.billboard.bb-flash{animation:bbflash 2.9s linear 1}
+.billboard .bb-lead{background:#b00020;color:#ffffff;
+border-radius:6px;padding:1px 10px;margin-right:4px;
+white-space:nowrap}
+.billboard .bb-details{color:#0057c2;white-space:nowrap}
+.billboard.bb-amber,.billboard.bb-weather,.billboard.bb-test{
+border-bottom:4px solid #b00020}
+.billboard.bb-amber.bb-flash,.billboard.bb-weather.bb-flash,
+.billboard.bb-test.bb-flash{animation-duration:2.2s}
+@keyframes bbflash{
+0%{opacity:1}12%{opacity:.1}24%{opacity:1}
+36%{opacity:.1}48%{opacity:1}60%{opacity:.1}
+72%{opacity:1}84%{opacity:.1}96%,100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+.billboard,.billboard .bb-in{animation:none;transition:none}}
+
+/* Narrow screens (Dec 17, 2026 fix): at phone widths the caps
+   and the headline type step down together, so a short owner
+   message fits the fenced middle whole and sits still. With
+   the desktop sizes the greeting overflowed the middle at
+   ~540px and ~380px, so its first letters were clipped at the
+   fence (reading as slid under the left cap) whenever it ran.
+   Down here the caps also stop flex-shrinking (flex:0 0 auto),
+   so the middle's width is exactly what the pacing script
+   measures. Long alert headlines still run, fenced as ever. */
+@media (max-width:640px){
+.billboard{font-size:19px}
+.billboard .bb-logo{flex:0 0 auto;width:clamp(48px,13vw,80px);
+min-width:44px}
+.billboard .bb-mid{padding:14px 8px}}
+@media (max-width:440px){
+.billboard{font-size:15.5px}
+.billboard .bb-logo{flex:0 0 auto;width:44px;min-width:40px}
+.billboard .bb-mid{padding:12px 7px}}
+/* Reduced motion: a message too wide for the middle wraps
+   inside the fence instead of clipping at it. */
+@media (prefers-reduced-motion:reduce){
+.billboard .bb-in{white-space:normal}}"""
+
+
 # ------------------------------------------------------------------
 # AOBE Send — the /send50000 offer page (Dec 18, 2026).
 # The FixMyMerch brand is shelved; its domain now carries AOBE Send.
@@ -573,7 +642,7 @@ def save_review(review: dict) -> None:
 # wiring comes later, on the owner's word.
 # ------------------------------------------------------------------
 
-SEND50000_HTML = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>AOBE Send — 50,000 emails a month, $19.77 a month</title>\n<style>\n  body { font-family: Georgia, serif; margin: 0; background: #fdfcf8;\n         color: #1a1a1a; }\n  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }\n  h1 { font-size: 2.2rem; line-height: 1.25; }\n  .big { font-size: 1.35rem; line-height: 1.5; }\n  ol.steps li { font-size: 1.2rem; line-height: 1.5; margin: 14px 0; }\n  form { margin-top: 28px; }\n  label { display: block; font-size: 1.1rem; margin: 16px 0 6px; }\n  input { font-size: 1.1rem; padding: 10px; width: 100%;\n          box-sizing: border-box; }\n  button { font-size: 1.2rem; padding: 12px 28px; margin-top: 20px;\n           background: #1a1a1a; color: #fff; border: 0; cursor: pointer; }\n  .fine { font-size: 1rem; color: #444; }\n</style>\n</head>\n<body>\n<main>\n  <h1>Send 50,000 emails a month.<br>$19.77 a month.</h1>\n  <p class="big">No per-email meter. No review jail. No fine print.</p>\n  <p class="big">One price. That is the whole deal.</p>\n\n  <h2>What happens after you pay</h2>\n  <ol class="steps">\n    <li>You get your sending account.</li>\n    <li>We walk you through proving your domain is yours. Three short\n        records. We show you every click.</li>\n    <li>Your sender warms up on a set schedule — small sends growing\n        over the first weeks, because that is what lands mail in\n        inboxes.</li>\n    <li>Then you send.</li>\n  </ol>\n\n  <h2>Get on the first list</h2>\n  <p class="big">We are opening the doors to a first group of senders.\n  Put your name and email down and we will write you when your spot\n  is ready. No charge today. No card asked.</p>\n  <form method="post" action="/send50000/signup">\n    <label for="name">Your name</label>\n    <input id="name" name="name" type="text" required>\n    <label for="email">Your email</label>\n    <input id="email" name="email" type="email" required>\n    <button type="submit">Put me on the list</button>\n  </form>\n  <p class="fine">AOBE Send is a service of AOBE Incorporated.</p>\n</main>\n</body>\n</html>\n'
+SEND50000_HTML = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>AOBE Send — 50,000 emails a month, $19.77 a month</title>\n<style>\n  body { font-family: Georgia, serif; margin: 0; background: #fdfcf8;\n         color: #1a1a1a; }\n  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }\n  h1 { font-size: 2.2rem; line-height: 1.25; }\n  .big { font-size: 1.35rem; line-height: 1.5; }\n  ol.steps li { font-size: 1.2rem; line-height: 1.5; margin: 14px 0; }\n  form { margin-top: 28px; }\n  label { display: block; font-size: 1.1rem; margin: 16px 0 6px; }\n  input { font-size: 1.1rem; padding: 10px; width: 100%;\n          box-sizing: border-box; }\n  button { font-size: 1.2rem; padding: 12px 28px; margin-top: 20px;\n           background: #1a1a1a; color: #fff; border: 0; cursor: pointer; }\n  .fine { font-size: 1rem; color: #444; }\n/* AOBE Alert billboard (ported from AOBE Stats, Dec 17, 2026):\n   the owner\'s headline banner -- bright gold, electric-blue\n   headline type, on every page while a message is set (or while\n   an alert/test has taken the board over). Cycle paced by the\n   script rendered with the banner: flash burst, the message runs\n   only if wider than the bar, then a long still hold. */\n.billboard{background:linear-gradient(180deg,#ffe066 0%,#ffc933 55%,#f5a300 100%);\ncolor:#0070f0;font-weight:900;\nfont-size:clamp(20px,4.6vw,32px);line-height:1.22;\nletter-spacing:.01em;overflow:hidden;\nborder-bottom:3px solid #b97e00;\ndisplay:flex;align-items:stretch;padding:0}\n.billboard .bb-logo{background:#000;object-fit:contain;\nalign-self:stretch;flex:0 1 auto;\nwidth:clamp(72px,19vw,190px);min-width:56px}\n.billboard .bb-mid{flex:1 1 auto;min-width:0;overflow:hidden;\ntext-align:center;padding:14px 10px}\n.billboard .bb-in{display:inline-block;white-space:nowrap;\nwill-change:transform}\n.billboard.bb-run .bb-in{\ntransform:translateX(calc(-1 * var(--bbshift,0px)));\ntransition:transform var(--bbdur,6s) linear}\n.billboard.bb-flash{animation:bbflash 2.9s linear 1}\n.billboard .bb-lead{background:#b00020;color:#ffffff;\nborder-radius:6px;padding:1px 10px;margin-right:4px;\nwhite-space:nowrap}\n.billboard .bb-details{color:#0057c2;white-space:nowrap}\n.billboard.bb-amber,.billboard.bb-weather,.billboard.bb-test{\nborder-bottom:4px solid #b00020}\n.billboard.bb-amber.bb-flash,.billboard.bb-weather.bb-flash,\n.billboard.bb-test.bb-flash{animation-duration:2.2s}\n@keyframes bbflash{\n0%{opacity:1}12%{opacity:.1}24%{opacity:1}\n36%{opacity:.1}48%{opacity:1}60%{opacity:.1}\n72%{opacity:1}84%{opacity:.1}96%,100%{opacity:1}}\n@media (prefers-reduced-motion:reduce){\n.billboard,.billboard .bb-in{animation:none;transition:none}}\n\n/* Narrow screens (Dec 17, 2026 fix): at phone widths the caps\n   and the headline type step down together, so a short owner\n   message fits the fenced middle whole and sits still. With\n   the desktop sizes the greeting overflowed the middle at\n   ~540px and ~380px, so its first letters were clipped at the\n   fence (reading as slid under the left cap) whenever it ran.\n   Down here the caps also stop flex-shrinking (flex:0 0 auto),\n   so the middle\'s width is exactly what the pacing script\n   measures. Long alert headlines still run, fenced as ever. */\n@media (max-width:640px){\n.billboard{font-size:19px}\n.billboard .bb-logo{flex:0 0 auto;width:clamp(48px,13vw,80px);\nmin-width:44px}\n.billboard .bb-mid{padding:14px 8px}}\n@media (max-width:440px){\n.billboard{font-size:15.5px}\n.billboard .bb-logo{flex:0 0 auto;width:44px;min-width:40px}\n.billboard .bb-mid{padding:12px 7px}}\n/* Reduced motion: a message too wide for the middle wraps\n   inside the fence instead of clipping at it. */\n@media (prefers-reduced-motion:reduce){\n.billboard .bb-in{white-space:normal}}\n</style>\n</head>\n<body>\n<main>\n  <h1>Send 50,000 emails a month.<br>$19.77 a month.</h1>\n  <p class="big">No per-email meter. No review jail. No fine print.</p>\n  <p class="big">One price. That is the whole deal.</p>\n\n  <h2>What happens after you pay</h2>\n  <ol class="steps">\n    <li>You get your sending account.</li>\n    <li>We walk you through proving your domain is yours. Three short\n        records. We show you every click.</li>\n    <li>Your sender warms up on a set schedule — small sends growing\n        over the first weeks, because that is what lands mail in\n        inboxes.</li>\n    <li>Then you send.</li>\n  </ol>\n\n  <h2>Get on the first list</h2>\n  <p class="big">We are opening the doors to a first group of senders.\n  Put your name and email down and we will write you when your spot\n  is ready. No charge today. No card asked.</p>\n  <form method="post" action="/send50000/signup">\n    <label for="name">Your name</label>\n    <input id="name" name="name" type="text" required>\n    <label for="email">Your email</label>\n    <input id="email" name="email" type="email" required>\n    <button type="submit">Put me on the list</button>\n  </form>\n  <p class="fine">AOBE Send is a service of AOBE Incorporated.</p>\n</main>\n</body>\n</html>\n'
 
 
 def send50000_page() -> bytes:
@@ -585,7 +654,7 @@ def send50000_thanks_page(name: str) -> bytes:
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, "
             "initial-scale=1'><title>You are on the list — AOBE Send"
-            "</title></head><body style='font-family:Georgia,serif;"
+            "</title><style>" + _BILLBOARD_CSS + "</style></head><body style='font-family:Georgia,serif;"
             "max-width:640px;margin:40px auto;padding:0 20px'>"
             "<h1>You are on the list, " + safe + ".</h1>"
             "<p style='font-size:1.2rem'>We will write you when your "
